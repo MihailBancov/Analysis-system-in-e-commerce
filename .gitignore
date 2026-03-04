@@ -1,11 +1,28 @@
-# Python venv
+# Python: виртуальное окружение
 .venv/
+venv/
+ENV/
 
-# IDE
+# Python: кэш и временные файлы
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.pylint.d/
+
+# IDE: настройки редакторов
 .vscode/
+.idea/
+*.swp
 
-# BMAD output / artifacts
+# BMAD: артефакты и агенты
 bmad/
 bmad-output/
 _bmad/
 .github/agents/
+
+# Данные и логи (полезно для агрегатора)
+*.log
+*.sqlite3
+.env
