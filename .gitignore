@@ -1,0 +1,11 @@
+# Python venv
+.venv/
+
+# IDE
+.vscode/
+
+# BMAD output / artifacts
+bmad/
+bmad-output/
+_bmad/
+.github/agents/
