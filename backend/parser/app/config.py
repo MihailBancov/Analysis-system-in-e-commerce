@@ -4,6 +4,11 @@ import os
 from dataclasses import dataclass
 
 MARKETPLACES = ("darwin", "enter", "bomba")
+MARKETPLACE_BASE_URLS = {
+    "darwin": "https://darwin.md/ru",
+    "enter": "https://enter.online",
+    "bomba": "https://bomba.md",
+}
 
 
 def _parse_bool(raw: str | None, default: bool) -> bool:

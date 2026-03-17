@@ -1,0 +1,33 @@
+services:
+  parser:
+    build:
+      context: ./backend/parser
+      dockerfile: Dockerfile
+    container_name: price-parser
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PARSER_DB_BACKEND: postgres
+      PARSER_POSTGRES_DSN: postgresql://parser_user:parser_pass@db:5432/parser_db
+      SCRAPE_SCHEDULER_ENABLED: "true"
+      PARSER_DARWIN_USE_PLAYWRIGHT: "false"
+    restart: unless-stopped
+
+  db:
+    image: postgres:16
+    container_name: price-parser-db
+    environment:
+      POSTGRES_DB: parser_db
+      POSTGRES_USER: parser_user
+      POSTGRES_PASSWORD: parser_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./database/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parser_user -d parser_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped

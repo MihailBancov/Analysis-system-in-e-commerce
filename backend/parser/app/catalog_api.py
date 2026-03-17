@@ -5,17 +5,12 @@ from .repository import InMemoryListingRepository
 
 
 def search_products(repository: InMemoryListingRepository, query: str) -> dict:
-    query_lower = query.lower()
-    matches = [
-        listing
-        for listing in repository.listings.values()
-        if query_lower in str(listing.get("title") or listing.get("name", "")).lower()
-    ]
+    matches = repository.search_listings(query)
     return success_response({"items": matches, "count": len(matches)})
 
 
 def get_product_detail(repository: InMemoryListingRepository, listing_id: str) -> dict:
-    listing = repository.listings.get(listing_id)
+    listing = repository.get_listing(listing_id)
     if listing is None:
         return problem_details(
             title="Not Found",
@@ -27,5 +22,5 @@ def get_product_detail(repository: InMemoryListingRepository, listing_id: str) -
 
 
 def compare_products(repository: InMemoryListingRepository, listing_ids: list[str]) -> dict:
-    compared = [repository.listings[listing_id] for listing_id in listing_ids if listing_id in repository.listings]
+    compared = repository.get_listings_by_ids(listing_ids)
     return success_response({"items": compared, "count": len(compared)})
