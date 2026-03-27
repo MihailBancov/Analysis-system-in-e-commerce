@@ -1,4 +1,38 @@
 services:
+  frontend:
+    build:
+      context: ./frontend/web
+      dockerfile: Dockerfile
+    container_name: price-frontend
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend/api
+      dockerfile: Dockerfile
+    container_name: price-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: price-api
+      APP_ENV: production
+      PARSER_DATABASE_URL: postgresql://parser_user:parser_pass@db:5432/parser_db
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      AI_EXTERNAL_API_URL: ${AI_EXTERNAL_API_URL:-https://api.openai.com/v1/chat/completions}
+      AI_EXTERNAL_API_KEY: ${AI_EXTERNAL_API_KEY:-}
+      AI_EXTERNAL_MODEL: ${AI_EXTERNAL_MODEL:-gpt-4o-mini}
+      AI_EXTERNAL_TIMEOUT_SECONDS: ${AI_EXTERNAL_TIMEOUT_SECONDS:-20}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
   parser:
     build:
       context: ./backend/parser
@@ -12,6 +46,16 @@ services:
       PARSER_POSTGRES_DSN: postgresql://parser_user:parser_pass@db:5432/parser_db
       SCRAPE_SCHEDULER_ENABLED: "true"
       PARSER_DARWIN_USE_PLAYWRIGHT: "false"
+      PARSER_DARWIN_MAX_PAGES: "3"
+      PARSER_ENTER_MAX_PAGES: "5"
+      PARSER_BOMBA_MAX_PAGES: "5"
+      PARSER_BOMBA_USE_PLAYWRIGHT: "false"
+      PARSER_RUN_FOREVER: "true"
+      PARSER_LOOP_SLEEP_SECONDS: "30"
+      PARSER_ENABLE_CROSS_SOURCE_MERGE: "false"
+      PARSER_DARWIN_ONLY_IN_STOCK: "false"
+      PARSER_ENTER_CATEGORY_URLS: "https://enter.online/ru/telefony/smartfony,https://enter.online/ru/noutbuki,https://enter.online/ru/planshety,https://enter.online/ru/tv-audio-foto"
+      PARSER_BOMBA_CATEGORY_URLS: "https://bomba.md/ru/"
     restart: unless-stopped
 
   db:

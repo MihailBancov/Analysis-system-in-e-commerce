@@ -28,6 +28,8 @@ class MarketplaceWorker:
         scrape_fn: Callable[[str, dict], list[dict]] | None = None,
         now_provider: Callable[[], str] = utc_now_iso,
         now_dt_provider: Callable[[], datetime] | None = None,
+        enable_cross_source_merge: bool = True,
+        darwin_only_in_stock: bool = True,
     ) -> None:
         self.queue = queue
         self.repository = repository
@@ -36,6 +38,8 @@ class MarketplaceWorker:
         self.scrape_fn = scrape_fn or self._default_scrape
         self.now_provider = now_provider
         self.now_dt_provider = now_dt_provider or (lambda: datetime.now(UTC))
+        self.enable_cross_source_merge = enable_cross_source_merge
+        self.darwin_only_in_stock = darwin_only_in_stock
 
     def _default_scrape(self, source: str, payload: dict) -> list[dict]:
         return [
@@ -183,23 +187,118 @@ class MarketplaceWorker:
 
         return candidates
 
-    def _merge_bomba_url_into_existing(self, normalized: object, completed_at: str) -> bool:
+    def _find_existing_listing(self, normalized: object) -> dict | None:
         title = str(getattr(normalized, "title", "") or "").strip()
         if not title:
-            return False
+            return None
 
         find_by_title = getattr(self.repository, "find_listing_by_title", None)
-        if not callable(find_by_title):
-            return False
-
         existing: dict | None = None
-        for candidate_title in self._candidate_titles_for_bomba_match(title):
-            maybe_existing = find_by_title(candidate_title)
-            if isinstance(maybe_existing, dict):
-                existing = maybe_existing
-                break
+        if callable(find_by_title):
+            for candidate_title in self._candidate_titles_for_bomba_match(title):
+                maybe_existing = find_by_title(candidate_title)
+                if isinstance(maybe_existing, dict):
+                    existing = maybe_existing
+                    break
+
         if not isinstance(existing, dict):
             existing = self._find_existing_by_token_match(normalized)
+        if not isinstance(existing, dict):
+            return None
+        return existing
+
+    def _ensure_marketplace_metadata_from_existing(self, existing: dict, source_metadata: dict) -> None:
+        marketplace_urls = source_metadata.get("marketplaceUrls")
+        if not isinstance(marketplace_urls, dict):
+            marketplace_urls = {}
+
+        marketplace_product_ids = source_metadata.get("marketplaceProductIds")
+        if not isinstance(marketplace_product_ids, dict):
+            marketplace_product_ids = {}
+
+        marketplace_images = source_metadata.get("marketplaceImages")
+        if not isinstance(marketplace_images, dict):
+            marketplace_images = {}
+
+        existing_source = str(existing.get("source") or "").strip().lower()
+        existing_source_url = existing.get("sourceUrl")
+        if existing_source in {"darwin", "enter", "bomba"} and existing_source_url and existing_source not in marketplace_urls:
+            marketplace_urls[existing_source] = str(existing_source_url)
+
+        for source_key in ("darwin", "enter", "bomba"):
+            alias_key = f"{source_key}Url"
+            alias_url = existing.get(alias_key)
+            if alias_url and source_key not in marketplace_urls:
+                marketplace_urls[source_key] = str(alias_url)
+
+            image_alias_key = f"{source_key}ImageUrl"
+            alias_image = existing.get(image_alias_key)
+            if alias_image and source_key not in marketplace_images:
+                marketplace_images[source_key] = str(alias_image)
+
+        existing_image_url = existing.get("imageUrl")
+        if existing_source in {"darwin", "enter", "bomba"} and existing_image_url and existing_source not in marketplace_images:
+            marketplace_images[existing_source] = str(existing_image_url)
+
+        source_metadata["marketplaceUrls"] = marketplace_urls
+        source_metadata["marketplaceProductIds"] = marketplace_product_ids
+        source_metadata["marketplaceImages"] = marketplace_images
+
+    def _apply_marketplace_link(self, listing_data: dict, normalized: object) -> dict:
+        source_key = str(getattr(normalized, "source", "") or "").strip().lower()
+        if source_key not in {"darwin", "enter", "bomba"}:
+            return listing_data
+
+        source_metadata = listing_data.get("sourceMetadata")
+        if not isinstance(source_metadata, dict):
+            source_metadata = {}
+
+        marketplace_urls = source_metadata.get("marketplaceUrls")
+        if not isinstance(marketplace_urls, dict):
+            marketplace_urls = {}
+
+        source_url = getattr(normalized, "source_url", None)
+        if source_url:
+            marketplace_urls[source_key] = str(source_url)
+
+        source_metadata["marketplaceUrls"] = marketplace_urls
+
+        source_product_id = getattr(normalized, "source_product_id", None)
+        if source_product_id:
+            marketplace_product_ids = source_metadata.get("marketplaceProductIds")
+            if not isinstance(marketplace_product_ids, dict):
+                marketplace_product_ids = {}
+            marketplace_product_ids[source_key] = str(source_product_id)
+            source_metadata["marketplaceProductIds"] = marketplace_product_ids
+
+        marketplace_images = source_metadata.get("marketplaceImages")
+        if not isinstance(marketplace_images, dict):
+            marketplace_images = {}
+
+        source_image = getattr(normalized, "image_url", None)
+        if source_image:
+            marketplace_images[source_key] = str(source_image)
+        source_metadata["marketplaceImages"] = marketplace_images
+
+        enriched = {**listing_data, "sourceMetadata": source_metadata}
+
+        if source_url:
+            enriched[f"{source_key}Url"] = str(source_url)
+            if source_key == "darwin":
+                enriched["sourceUrl"] = str(source_url)
+
+        if source_image:
+            enriched[f"{source_key}ImageUrl"] = str(source_image)
+
+        if source_key == "darwin" and source_image:
+            enriched["imageUrl"] = str(source_image)
+        elif not enriched.get("imageUrl") and source_image:
+            enriched["imageUrl"] = str(source_image)
+
+        return enriched
+
+    def _merge_source_url_into_existing(self, normalized: object, completed_at: str) -> bool:
+        existing = self._find_existing_listing(normalized)
         if not isinstance(existing, dict):
             return False
 
@@ -211,88 +310,15 @@ class MarketplaceWorker:
         if not isinstance(source_metadata, dict):
             source_metadata = {}
 
-        marketplace_urls = source_metadata.get("marketplaceUrls")
-        if not isinstance(marketplace_urls, dict):
-            marketplace_urls = {}
+        self._ensure_marketplace_metadata_from_existing(existing, source_metadata)
 
-        source_url = getattr(normalized, "source_url", None)
-        if source_url:
-            marketplace_urls["bomba"] = str(source_url)
-        source_metadata["marketplaceUrls"] = marketplace_urls
-
-        source_product_id = getattr(normalized, "source_product_id", None)
-        if source_product_id:
-            marketplace_product_ids = source_metadata.get("marketplaceProductIds")
-            if not isinstance(marketplace_product_ids, dict):
-                marketplace_product_ids = {}
-            marketplace_product_ids["bomba"] = str(source_product_id)
-            source_metadata["marketplaceProductIds"] = marketplace_product_ids
-
-        merged = {
-            **existing,
-            "sourceMetadata": source_metadata,
-        }
-        if source_url:
-            merged["bombaUrl"] = str(source_url)
-
-        self.repository.upsert_listing(
-            listing_id=existing_listing_id,
-            listing_data=merged,
-            last_updated_at=completed_at,
+        merged = self._apply_marketplace_link(
+            {
+                **existing,
+                "sourceMetadata": source_metadata,
+            },
+            normalized,
         )
-        return True
-
-    def _merge_enter_url_into_existing(self, normalized: object, completed_at: str) -> bool:
-        title = str(getattr(normalized, "title", "") or "").strip()
-        if not title:
-            return False
-
-        find_by_title = getattr(self.repository, "find_listing_by_title", None)
-        if not callable(find_by_title):
-            return False
-
-        existing: dict | None = None
-        for candidate_title in self._candidate_titles_for_bomba_match(title):
-            maybe_existing = find_by_title(candidate_title)
-            if isinstance(maybe_existing, dict):
-                existing = maybe_existing
-                break
-        if not isinstance(existing, dict):
-            existing = self._find_existing_by_token_match(normalized)
-        if not isinstance(existing, dict):
-            return False
-
-        existing_listing_id = str(existing.get("listingId") or "")
-        if not existing_listing_id:
-            return False
-
-        source_metadata = existing.get("sourceMetadata")
-        if not isinstance(source_metadata, dict):
-            source_metadata = {}
-
-        marketplace_urls = source_metadata.get("marketplaceUrls")
-        if not isinstance(marketplace_urls, dict):
-            marketplace_urls = {}
-
-        source_url = getattr(normalized, "source_url", None)
-        if source_url:
-            marketplace_urls["enter"] = str(source_url)
-        source_metadata["marketplaceUrls"] = marketplace_urls
-
-        source_product_id = getattr(normalized, "source_product_id", None)
-        if source_product_id:
-            marketplace_product_ids = source_metadata.get("marketplaceProductIds")
-            if not isinstance(marketplace_product_ids, dict):
-                marketplace_product_ids = {}
-            marketplace_product_ids["enter"] = str(source_product_id)
-            source_metadata["marketplaceProductIds"] = marketplace_product_ids
-
-        merged = {
-            **existing,
-            "sourceMetadata": source_metadata,
-        }
-        if source_url:
-            merged["enterUrl"] = str(source_url)
 
         self.repository.upsert_listing(
             listing_id=existing_listing_id,
@@ -336,7 +362,7 @@ class MarketplaceWorker:
                         reason=reason,
                     )
                     continue
-                if source == "darwin" and normalized.availability != "in_stock":
+                if self.darwin_only_in_stock and source == "darwin" and normalized.availability != "in_stock":
                     self.metrics.increment("worker.items.rejected")
                     self.logger.emit(
                         "worker.normalize_skipped",
@@ -349,21 +375,26 @@ class MarketplaceWorker:
                     )
                     continue
 
-                if source == "bomba":
-                    merged = self._merge_bomba_url_into_existing(normalized, completed_at)
+                if self.enable_cross_source_merge:
+                    merged = self._merge_source_url_into_existing(normalized, completed_at)
                     if merged:
+                        get_listing = getattr(self.repository, "get_listing", None)
+                        if callable(get_listing):
+                            existing_source_row = get_listing(normalized.listing_id)
+                            if isinstance(existing_source_row, dict):
+                                refreshed_source_row = self._apply_marketplace_link(normalized.to_dict(), normalized)
+                                self.repository.upsert_listing(
+                                    listing_id=normalized.listing_id,
+                                    listing_data=refreshed_source_row,
+                                    last_updated_at=completed_at,
+                                )
                         normalized_count += 1
                         continue
 
-                if source == "enter":
-                    merged = self._merge_enter_url_into_existing(normalized, completed_at)
-                    if merged:
-                        normalized_count += 1
-                        continue
-
+                listing_data = self._apply_marketplace_link(normalized.to_dict(), normalized)
                 self.repository.upsert_listing(
                     listing_id=normalized.listing_id,
-                    listing_data=normalized.to_dict(),
+                    listing_data=listing_data,
                     last_updated_at=completed_at,
                 )
                 normalized_count += 1

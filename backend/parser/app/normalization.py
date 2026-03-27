@@ -18,6 +18,7 @@ class NormalizedProduct:
     last_updated_at: str
     source_product_id: str | None = None
     source_url: str | None = None
+    image_url: str | None = None
     source_metadata: dict | None = None
 
     def to_dict(self) -> dict:
@@ -33,6 +34,7 @@ class NormalizedProduct:
             "lastUpdatedAt": self.last_updated_at,
             "sourceProductId": self.source_product_id,
             "sourceUrl": self.source_url,
+            "imageUrl": self.image_url,
             "sourceMetadata": self.source_metadata,
         }
 
@@ -95,6 +97,7 @@ def _normalize_common(
     availability: object,
     source_product_id: object | None = None,
     source_url: object | None = None,
+    image_url: object | None = None,
 ) -> NormalizedProduct | None:
     product, _ = _normalize_common_with_reason(
         source=source,
@@ -108,6 +111,7 @@ def _normalize_common(
         availability=availability,
         source_product_id=source_product_id,
         source_url=source_url,
+        image_url=image_url,
     )
     return product
 
@@ -125,6 +129,7 @@ def _normalize_common_with_reason(
     availability: object,
     source_product_id: object | None = None,
     source_url: object | None = None,
+    image_url: object | None = None,
 ) -> tuple[NormalizedProduct | None, str | None]:
     listing_id = _extract_listing_id(raw)
     if not listing_id:
@@ -156,6 +161,7 @@ def _normalize_common_with_reason(
         last_updated_at=last_updated_at,
         source_product_id=_clean_optional(source_product_id),
         source_url=_clean_optional(source_url),
+        image_url=_clean_optional(image_url),
             source_metadata=_build_source_metadata(raw),
         ),
         None,
@@ -175,6 +181,7 @@ def normalize_darwin(raw: dict, last_updated_at: str) -> NormalizedProduct | Non
         availability=raw.get("availability"),
         source_product_id=raw.get("productId"),
         source_url=raw.get("url"),
+        image_url=raw.get("imageUrl") or raw.get("image_url") or raw.get("image"),
     )
 
 
@@ -191,6 +198,7 @@ def normalize_enter(raw: dict, last_updated_at: str) -> NormalizedProduct | None
         availability=raw.get("in_stock") if "in_stock" in raw else raw.get("availability"),
         source_product_id=raw.get("sku") or raw.get("product_id"),
         source_url=raw.get("product_url") or raw.get("url"),
+        image_url=raw.get("image_url") or raw.get("imageUrl") or raw.get("image"),
     )
 
 
@@ -207,6 +215,7 @@ def normalize_bomba(raw: dict, last_updated_at: str) -> NormalizedProduct | None
         availability=raw.get("available") if "available" in raw else raw.get("availability"),
         source_product_id=raw.get("productId") or raw.get("sku"),
         source_url=raw.get("productUrl") or raw.get("url"),
+        image_url=raw.get("imageUrl") or raw.get("image_url") or raw.get("image"),
     )
 
 
@@ -238,6 +247,7 @@ def normalize_listing_with_reason(
             availability=raw.get("availability"),
             source_product_id=raw.get("productId"),
             source_url=raw.get("url"),
+            image_url=raw.get("imageUrl") or raw.get("image_url") or raw.get("image"),
         )
     if source == "enter":
         return _normalize_common_with_reason(
@@ -252,6 +262,7 @@ def normalize_listing_with_reason(
             availability=raw.get("in_stock") if "in_stock" in raw else raw.get("availability"),
             source_product_id=raw.get("sku") or raw.get("product_id"),
             source_url=raw.get("product_url") or raw.get("url"),
+            image_url=raw.get("image_url") or raw.get("imageUrl") or raw.get("image"),
         )
     if source == "bomba":
         return _normalize_common_with_reason(
@@ -266,5 +277,6 @@ def normalize_listing_with_reason(
             availability=raw.get("available") if "available" in raw else raw.get("availability"),
             source_product_id=raw.get("productId") or raw.get("sku"),
             source_url=raw.get("productUrl") or raw.get("url"),
+            image_url=raw.get("imageUrl") or raw.get("image_url") or raw.get("image"),
         )
     return None, "unknown_source"

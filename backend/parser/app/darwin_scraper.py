@@ -90,6 +90,15 @@ def _with_page_query(url: str, page_number: int) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query_params), parts.fragment))
 
 
+def _page_number_from_url(url: str) -> int:
+    parts = urlsplit(url)
+    query_params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    try:
+        return int(query_params.get("page", "1"))
+    except ValueError:
+        return 1
+
+
 def _normalize_product(
     *,
     name: object,
@@ -100,6 +109,7 @@ def _normalize_product(
     availability: object,
     base_url: str,
     category: str | None = None,
+    image_url: object | None = None,
 ) -> dict | None:
     name_text = str(name).strip() if name is not None else ""
     price_value = _as_float(price)
@@ -109,6 +119,10 @@ def _normalize_product(
     resolved_url = str(url).strip() if url is not None else base_url
     if not resolved_url.startswith("http"):
         resolved_url = urljoin(base_url, resolved_url)
+
+    normalized_image_url = str(image_url).strip() if image_url is not None else ""
+    if normalized_image_url and not normalized_image_url.startswith("http"):
+        normalized_image_url = urljoin(base_url, normalized_image_url)
 
     listing_id_source = str(product_id or resolved_url or name_text)
     listing_id = hashlib.sha1(listing_id_source.encode("utf-8")).hexdigest()[:16]
@@ -122,7 +136,42 @@ def _normalize_product(
         "productId": str(product_id) if product_id else None,
         "url": resolved_url,
         "category": category,
+        "imageUrl": normalized_image_url or None,
     }
+
+
+def _extract_image_url_from_context(context_html: str, base_url: str) -> str | None:
+    img_tags = re.findall(r"<img\b[^>]*>", context_html, flags=re.IGNORECASE)
+    if not img_tags:
+        return None
+
+    for tag in img_tags:
+        for pattern in (
+            r'data-src=["\'](?P<value>[^"\']+)["\']',
+            r'src=["\'](?P<value>[^"\']+)["\']',
+            r'data-original=["\'](?P<value>[^"\']+)["\']',
+            r'data-srcset=["\'](?P<value>[^"\']+)["\']',
+            r'srcset=["\'](?P<value>[^"\']+)["\']',
+        ):
+            match = re.search(pattern, tag, flags=re.IGNORECASE)
+            if match is None:
+                continue
+
+            raw_value = match.group("value").strip()
+            if not raw_value:
+                continue
+
+            if "srcset" in pattern:
+                first_candidate = raw_value.split(",", maxsplit=1)[0].strip().split(" ", maxsplit=1)[0].strip()
+                raw_value = first_candidate
+
+            if not raw_value:
+                continue
+            if raw_value.startswith("http"):
+                return raw_value
+            return urljoin(base_url, raw_value)
+
+    return None
 
 
 def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = None) -> list[dict]:
@@ -130,7 +179,8 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
 
     # Strategy 1: Darwin category pages expose product data in GA4 blobs.
     link_tag_pattern = re.compile(r"<a[^>]*>", flags=re.IGNORECASE)
-    for tag in link_tag_pattern.findall(html):
+    for tag_match in link_tag_pattern.finditer(html):
+        tag = tag_match.group(0)
         if "product-link" not in tag:
             continue
 
@@ -139,6 +189,9 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
             continue
 
         href_match = re.search(r'href=["\'](?P<href>[^"\']+)["\']', tag, flags=re.IGNORECASE)
+        context_start = max(0, tag_match.start() - 1600)
+        context_end = min(len(html), tag_match.start() + 1600)
+        image_url = _extract_image_url_from_context(html[context_start:context_end], base_url)
         raw_payload = html_lib.unescape(ga4_match.group("ga4"))
 
         try:
@@ -163,6 +216,7 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
                 availability="https://schema.org/InStock",
                 base_url=base_url,
                 category=category,
+                image_url=image_url,
             )
             if normalized is not None:
                 products.append(normalized)
@@ -178,6 +232,7 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
         currency_match = re.search(r'"priceCurrency"\s*:\s*"(?P<currency>[A-Z]{3})"', fragment)
         availability_match = re.search(r'"availability"\s*:\s*"(?P<availability>[^"\\]+)"', fragment)
         product_id_match = re.search(r'"(?:sku|productID|productId)"\s*:\s*"(?P<id>[^"\\]+)"', fragment)
+        image_match = re.search(r'"(?:image|imageUrl|thumbnailUrl)"\s*:\s*"(?P<image>[^"\\]+)"', fragment)
 
         normalized = _normalize_product(
             name=html_lib.unescape(match.group("name")),
@@ -188,6 +243,7 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
             availability=(availability_match.group("availability") if availability_match else None),
             base_url=base_url,
             category=category,
+            image_url=(image_match.group("image") if image_match else None),
         )
         if normalized is not None:
             products.append(normalized)
@@ -206,6 +262,9 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
         if price_match is None:
             continue
         currency_match = re.search(r'(MDL|EUR|USD)', tail, flags=re.IGNORECASE)
+        context_start = max(0, match.start() - 500)
+        context_end = min(len(html), match.end() + 800)
+        image_url = _extract_image_url_from_context(html[context_start:context_end], base_url)
         normalized = _normalize_product(
             name=html_lib.unescape(match.group("title")),
             price=price_match.group("price"),
@@ -215,6 +274,7 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
             availability=None,
             base_url=base_url,
             category=category,
+            image_url=image_url,
         )
         if normalized is not None:
             products.append(normalized)
@@ -243,13 +303,14 @@ def _crawl_category(
     category_name: str,
     category_url: str,
     timeout_seconds: int,
-    max_pages_per_category: int,
+    max_pages_per_category: int | None,
 ) -> list[dict]:
     products: list[dict] = []
     visited: set[str] = set()
     queue: list[str] = [category_url]
+    hard_page_limit = max_pages_per_category if max_pages_per_category is not None else 500
 
-    while queue and len(visited) < max_pages_per_category:
+    while queue and len(visited) < hard_page_limit:
         page_url = queue.pop(0)
         if page_url in visited:
             continue
@@ -265,6 +326,12 @@ def _crawl_category(
         for pagination_url in _extract_pagination_urls(html, category_url):
             if pagination_url not in visited and pagination_url not in queue:
                 queue.append(pagination_url)
+
+        # Some Darwin category pages do not render explicit pagination anchors in static HTML.
+        # Advance to the next numeric page proactively and stop naturally when parsing yields no items.
+        next_page = _with_page_query(page_url, _page_number_from_url(page_url) + 1)
+        if next_page not in visited and next_page not in queue:
+            queue.append(next_page)
 
     return products
 

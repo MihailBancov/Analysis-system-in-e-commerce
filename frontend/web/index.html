@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Price Aggregator</title>
+    <link rel="stylesheet" href="/styles.css?v=20260326-1" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Price Aggregator</h1>
+      <p>Live products from Darwin, Enter, and Bomba</p>
+    </header>
+
+    <main class="layout">
+      <section class="filters">
+        <h2>Filters</h2>
+        <form id="filters-form">
+          <div class="field">
+            <label for="q">Search</label>
+            <input id="q" name="q" type="text" placeholder="Product title" />
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="source">Source</label>
+              <select id="source" name="source">
+                <option value="">All</option>
+                <option value="darwin">Darwin</option>
+                <option value="enter">Enter</option>
+                <option value="bomba">Bomba</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="availability">Availability</label>
+              <select id="availability" name="availability">
+                <option value="">All</option>
+                <option value="in_stock">In stock</option>
+                <option value="out_of_stock">Out of stock</option>
+                <option value="unknown">Unknown</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="category">Category</label>
+              <select id="category" name="category">
+                <option value="">All</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="brand">Brand</label>
+              <select id="brand" name="brand">
+                <option value="">All</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="min_price">Min price</label>
+              <input id="min_price" name="min_price" type="number" min="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="max_price">Max price</label>
+              <input id="max_price" name="max_price" type="number" min="0" step="1" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="sort">Sort</label>
+            <select id="sort" name="sort">
+              <option value="updated_desc">Recently updated</option>
+              <option value="price_asc">Price low to high</option>
+              <option value="price_desc">Price high to low</option>
+            </select>
+          </div>
+
+          <div class="field checkbox-group">
+            <label><input type="checkbox" id="has_darwin" name="has_darwin" /> Has Darwin link</label>
+            <label><input type="checkbox" id="has_enter" name="has_enter" /> Has Enter link</label>
+            <label><input type="checkbox" id="has_bomba" name="has_bomba" /> Has Bomba link</label>
+          </div>
+
+          <div class="actions">
+            <button type="submit">Apply</button>
+            <button id="reset-btn" type="button" class="secondary">Reset</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="results">
+        <div class="assistant-panel">
+          <h2>AI Assistant</h2>
+          <p>Ask for recommendations and get only currently available products.</p>
+          <form id="assistant-form" class="assistant-controls" action="javascript:void(0);">
+            <textarea id="assistant-query" rows="3" placeholder="Example: Recommend an in-stock Samsung phone under 12000"></textarea>
+            <button id="assistant-send-btn" type="button">Recommend</button>
+          </form>
+          <div id="assistant-status" class="status"></div>
+          <p id="assistant-answer" class="assistant-answer"></p>
+          <div id="assistant-products" class="assistant-cards"></div>
+        </div>
+
+        <div class="results-header">
+          <h2>Products</h2>
+          <p id="summary">Loading…</p>
+        </div>
+
+        <div id="status" class="status"></div>
+        <div id="products" class="cards"></div>
+
+        <div class="pagination">
+          <button id="prev-btn" type="button" class="secondary">Previous</button>
+          <span id="page-info">Page 1</span>
+          <button id="next-btn" type="button" class="secondary">Next</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js?v=20260326-1"></script>
+  </body>
+</html>

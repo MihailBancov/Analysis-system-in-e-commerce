@@ -488,6 +488,144 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(inserted["source"], "enter")
         self.assertEqual(inserted["title"], "Samsung Galaxy S24 FE 128 GB")
 
+    def test_worker_accumulates_links_for_all_three_marketplaces(self) -> None:
+        queue = InMemoryQueue()
+        repo = InMemoryListingRepository()
+        logger = StructuredLogger()
+        metrics = InMemoryMetrics()
+
+        repo.upsert_listing(
+            listing_id="d-iphone-15-all",
+            listing_data={
+                "listingId": "d-iphone-15-all",
+                "source": "darwin",
+                "title": "Apple iPhone 15 128 GB Black",
+                "sourceUrl": "https://darwin.md/ru/iphone-15-128-black.html",
+                "sourceMetadata": {"raw": {"source": "darwin"}},
+            },
+            last_updated_at="2026-02-20T10:00:00Z",
+        )
+
+        def enter_scrape(_source: str, _payload: dict) -> list[dict]:
+            return [
+                {
+                    "sku": "00-enter-iphone-15",
+                    "title": "Apple iPhone 15 128 GB Black",
+                    "maker": "Apple",
+                    "group": "Смартфоны",
+                    "price_amount": 10999,
+                    "price_currency": "MDL",
+                    "in_stock": True,
+                    "product_url": "https://enter.online/ru/telefony/smartfony/apple-iphone-15-128-gb-black",
+                }
+            ]
+
+        enter_worker = MarketplaceWorker(
+            queue=queue,
+            repository=repo,
+            logger=logger,
+            metrics=metrics,
+            scrape_fn=enter_scrape,
+            now_provider=lambda: "2026-02-20T14:00:00Z",
+        )
+        enter_job = self._job()
+        enter_job["payload"]["source"] = "enter"
+        enter_worker.process(enter_job)
+
+        def bomba_scrape(_source: str, _payload: dict) -> list[dict]:
+            return [
+                {
+                    "productId": "937777",
+                    "productName": "Apple iPhone 15 128 GB Black",
+                    "brandName": "Apple",
+                    "categoryName": "Смартфоны",
+                    "currentPrice": "11999.00",
+                    "currency": "MDL",
+                    "available": True,
+                    "productUrl": "https://bomba.md/ru/product/smartfon-apple-iphone-15-128gb-black-937777/",
+                }
+            ]
+
+        bomba_worker = MarketplaceWorker(
+            queue=queue,
+            repository=repo,
+            logger=logger,
+            metrics=metrics,
+            scrape_fn=bomba_scrape,
+            now_provider=lambda: "2026-02-20T15:00:00Z",
+        )
+        bomba_job = self._job()
+        bomba_job["payload"]["source"] = "bomba"
+        bomba_worker.process(bomba_job)
+
+        existing = repo.get_listing("d-iphone-15-all")
+        self.assertIsNotNone(existing)
+        self.assertIsNone(repo.get_listing("00-enter-iphone-15"))
+        self.assertIsNone(repo.get_listing("937777"))
+        self.assertEqual(existing["sourceMetadata"]["marketplaceUrls"]["darwin"], "https://darwin.md/ru/iphone-15-128-black.html")
+        self.assertEqual(existing["sourceMetadata"]["marketplaceUrls"]["enter"], "https://enter.online/ru/telefony/smartfony/apple-iphone-15-128-gb-black")
+        self.assertEqual(existing["sourceMetadata"]["marketplaceUrls"]["bomba"], "https://bomba.md/ru/product/smartfon-apple-iphone-15-128gb-black-937777/")
+
+    def test_worker_merges_darwin_into_existing_enter_listing(self) -> None:
+        queue = InMemoryQueue()
+        repo = InMemoryListingRepository()
+        logger = StructuredLogger()
+        metrics = InMemoryMetrics()
+
+        repo.upsert_listing(
+            listing_id="enter-iphone-15-base",
+            listing_data={
+                "listingId": "enter-iphone-15-base",
+                "source": "enter",
+                "title": "Apple iPhone 15 128 GB Black",
+                "sourceUrl": "https://enter.online/ru/telefony/smartfony/apple-iphone-15-128-gb-black",
+                "sourceMetadata": {
+                    "raw": {"source": "enter"},
+                    "marketplaceUrls": {
+                        "enter": "https://enter.online/ru/telefony/smartfony/apple-iphone-15-128-gb-black"
+                    },
+                },
+            },
+            last_updated_at="2026-02-20T10:00:00Z",
+        )
+
+        def darwin_scrape(_source: str, _payload: dict) -> list[dict]:
+            return [
+                {
+                    "listingId": "darwin-iphone-15-new",
+                    "name": "Apple iPhone 15 128 GB Black",
+                    "brand": "Apple",
+                    "category": "Телефоны",
+                    "price": 12000,
+                    "currency": "MDL",
+                    "availability": "in_stock",
+                    "url": "https://darwin.md/ru/iphone-15-128-black.html",
+                }
+            ]
+
+        worker = MarketplaceWorker(
+            queue=queue,
+            repository=repo,
+            logger=logger,
+            metrics=metrics,
+            scrape_fn=darwin_scrape,
+            now_provider=lambda: "2026-02-20T14:00:00Z",
+        )
+
+        job = self._job()
+        job["payload"]["source"] = "darwin"
+        result = worker.process(job)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["items"], 1)
+        self.assertIsNone(repo.get_listing("darwin-iphone-15-new"))
+
+        existing = repo.get_listing("enter-iphone-15-base")
+        self.assertIsNotNone(existing)
+        self.assertEqual(existing["sourceMetadata"]["marketplaceUrls"]["enter"], "https://enter.online/ru/telefony/smartfony/apple-iphone-15-128-gb-black")
+        self.assertEqual(existing["sourceMetadata"]["marketplaceUrls"]["darwin"], "https://darwin.md/ru/iphone-15-128-black.html")
+        self.assertEqual(existing["darwinUrl"], "https://darwin.md/ru/iphone-15-128-black.html")
+
 
 if __name__ == "__main__":
     unittest.main()

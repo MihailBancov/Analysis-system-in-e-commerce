@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.assistant import router as assistant_router
 from app.api.routes.health import router as health_router
 from app.api.routes.products import router as products_router
 from app.api.routes.root import router as root_router
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
 
     app.include_router(root_router)
     app.include_router(health_router)
+    app.include_router(assistant_router)
     app.include_router(products_router)
     app.include_router(sources_router)
     return app
