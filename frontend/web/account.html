@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Личный кабинет - Price Aggregator</title>
+    <link rel="stylesheet" href="/styles.css?v=20260326-3" />
+    <style>
+      .account-container {
+        max-width: 1000px;
+        margin: 20px auto;
+        background: white;
+        padding: 24px;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      }
+      .alert-banner {
+        background: #fff3cd;
+        border-left: 4px solid #ffc107;
+        padding: 16px;
+        margin-bottom: 20px;
+        border-radius: 4px;
+      }
+      .alert-item {
+        margin: 8px 0;
+        font-weight: 500;
+        color: #856404;
+      }
+      .favorite-card {
+        border: 1px solid #d7dce3;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .fav-details { flex-grow: 1; }
+      .fav-actions { min-width: 100px; text-align: right; }
+      .target-price { font-weight: bold; color: #0056b3; }
+    </style>
+  </head>
+  <body>
+    <header class="topbar header-flex">
+      <div class="header-titles">
+        <h1>Price Aggregator</h1>
+        <p>Live products from Darwin, Enter, and Bomba</p>
+      </div>
+      <div class="auth-panel" id="auth-panel">
+        <div id="user-info" style="display: flex;">
+          <a href="/admin.html" class="btn btn-primary admin-link" style="display: none; margin-right: 12px;">Админ-панель</a>
+          <a href="/" class="btn btn-outline" style="margin-right: 12px;">← На главную</a>
+          <span class="user-badge" id="user-email" style="margin-right: 12px;"></span>
+          <button type="button" class="btn btn-outline" id="logout-btn">Выйти</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="account-container">
+      <h2>Личный кабинет</h2>
+      <p>Избранные товары и уведомления об изменении цен</p>
+      
+      <div id="alerts-container" style="display: none;"></div>
+
+      <h3>Избранное</h3>
+      <div id="favorites-list">
+        Загрузка...
+      </div>
+    </main>
+
+    <script>
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        window.location.href = "/login.html";
+      }
+
+      async function loadFavorites() {
+        try {
+          const res = await fetch("/api/favorites", {
+            headers: {
+              "Authorization": `Bearer ${token}`
+            }
+          });
+          if (!res.ok) throw new Error("Failed to load favorites");
+          const data = await res.json();
+          
+          renderAlerts(data.alerts);
+          renderFavorites(data.favorites);
+        } catch (e) {
+          document.getElementById("favorites-list").innerHTML = `<p style="color:red">Ошибка: ${e.message}</p>`;
+        }
+      }
+
+      function renderAlerts(alerts) {
+        const container = document.getElementById("alerts-container");
+        if (alerts && alerts.length > 0) {
+          container.style.display = "block";
+          container.innerHTML = `
+            <div class="alert-banner">
+              <strong>Уведомления (Достигнута целевая цена):</strong>
+              ${alerts.map(a => `<div class="alert-item">🔔 ${a.message} (Текущая цена: <b>${a.current_price}</b>)</div>`).join('')}
+            </div>
+          `;
+        } else {
+          container.style.display = "none";
+        }
+      }
+
+      function getMarketplaceLinksHTML(p) {
+        const map = p?.sourceMetadata?.marketplaceUrls || {};
+        const sources = ["darwin", "enter", "bomba"];
+        const links = [];
+        for (const source of sources) {
+          if (map[source]) {
+            links.push(`<a href="${map[source]}" target="_blank" class="btn btn-outline btn-sm">В магазине (${source})</a>`);
+          }
+        }
+        
+        if (links.length > 0) return links.join(' ');
+        
+        const fallbackUrl = p.sourceUrl || p[`${p.source}Url`] || p.url || '#';
+        return `<a href="${fallbackUrl}" target="_blank" class="btn btn-outline btn-sm">Смотреть</a>`;
+      }
+
+      function renderFavorites(favs) {
+        const list = document.getElementById("favorites-list");
+        if (!favs || favs.length === 0) {
+          list.innerHTML = "<p>Вы еще не добавили ни одного товара в избранное.</p>";
+          return;
+        }
+        
+        list.innerHTML = favs.map(f => {
+          const p = f.product;
+          return `
+            <div class="favorite-card">
+              <div class="fav-details">
+                <strong>${p.title}</strong><br>
+                <small>Магазин: ${p.source} | Текущая цена: ${p.price || 'Нет в наличии'} ${p.currency || ''}</small><br>
+                <span class="target-price">Целевая цена для уведомления: ${f.target_price ? f.target_price : 'Не установлена'}</span><br>
+                <small>Статус: ${f.status}</small>
+              </div>
+              <div class="fav-actions">
+                ${getMarketplaceLinksHTML(p)}
+                <button class="btn btn-primary btn-sm" onclick="removeFav(${f.id})">Удалить</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      async function removeFav(id) {
+        if (!confirm("Удалить из избранного?")) return;
+        try {
+          const res = await fetch(`/api/favorites/${id}`, {
+            method: "DELETE",
+            headers: {
+              "Authorization": `Bearer ${token}`
+            }
+          });
+          if (res.ok) {
+            loadFavorites();
+          } else {
+            alert("Ошибка удаления");
+          }
+        } catch (e) {
+          alert("Ошибка удаления");
+        }
+      }
+
+      loadFavorites();
+    </script>
+  </body>
+</html>

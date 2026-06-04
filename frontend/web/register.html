@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Register - Price Aggregator</title>
+    <link rel="stylesheet" href="/styles.css?v=20260326-2" />
+  </head>
+  <body class="auth-page">
+    <div class="auth-card">
+      <div class="auth-header">
+        <a href="/" class="back-link">← Назад</a>
+        <h2>Регистрация</h2>
+      </div>
+      <form id="register-form">
+        <div class="form-group">
+          <label for="reg-email">Email</label>
+          <input type="email" id="reg-email" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Пароль</label>
+          <input type="password" id="reg-password" required />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary alert-submit">Зарегистрироваться</button>
+        </div>
+        <div class="auth-footer">
+          <p>Уже есть аккаунт? <a href="/login.html">Войти</a></p>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      const form = document.getElementById("register-form");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("reg-email").value;
+        const password = document.getElementById("reg-password").value;
+
+        try {
+          const res = await fetch("/api/auth/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.detail || "Registration failed");
+          }
+          alert("Успешная регистрация! Можно войти.");
+          window.location.href = "/login.html";
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -35,7 +35,7 @@ class DarwinScraperTests(unittest.TestCase):
     def test_parse_darwin_html_fallback_extracts_inline_fragment(self) -> None:
         html = """
         <script>
-        window.products=[{"name":"Phone Fallback","price":"10999","priceCurrency":"MDL","url":"/ru/product/phone-fallback","availability":"https://schema.org/InStock"}]
+        window.products=[{"name":"Phone Fallback","brand":"BrandX","price":"10999","priceCurrency":"MDL","url":"/ru/product/phone-fallback","availability":"https://schema.org/InStock"}]
         </script>
         """
 
@@ -43,6 +43,7 @@ class DarwinScraperTests(unittest.TestCase):
 
         self.assertEqual(len(products), 1)
         self.assertEqual(products[0]["name"], "Phone Fallback")
+        self.assertEqual(products[0]["brand"], "BrandX")
         self.assertEqual(products[0]["price"], 10999.0)
         self.assertEqual(products[0]["url"], "https://darwin.md/ru/product/phone-fallback")
 
@@ -66,12 +67,18 @@ class DarwinScraperTests(unittest.TestCase):
         </a>
         """
 
+        html = html.replace(
+            '&quot;item_name&quot;:&quot;Apple iPhone 17 Pro 256 GB Silver&quot;',
+            '&quot;item_name&quot;:&quot;Apple iPhone 17 Pro 256 GB Silver&quot;,&quot;item_brand&quot;:&quot;Apple&quot;',
+        )
+
         products = parse_darwin_html_fallback(html, "https://darwin.md/ru", category="Телефоны | Планшеты")
 
         self.assertEqual(len(products), 1)
         self.assertEqual(products[0]["name"], "Apple iPhone 17 Pro 256 GB Silver")
         self.assertEqual(products[0]["price"], 26699.0)
         self.assertEqual(products[0]["productId"], "00-01284713-001")
+        self.assertEqual(products[0]["brand"], "Apple")
         self.assertEqual(products[0]["url"], "https://darwin.md/ru/product/iphone-17-pro")
         self.assertEqual(products[0]["category"], "Телефоны | Планшеты")
         self.assertEqual(products[0]["imageUrl"], "https://darwin.md/media/iphone17-thumb.webp")

@@ -89,6 +89,15 @@ class PostgreSQLListingRepository:
                     )
                     """
                 )
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS category_mappings (
+                        id SERIAL PRIMARY KEY,
+                        original_category TEXT UNIQUE NOT NULL,
+                        normalized_category TEXT NOT NULL
+                    )
+                    """
+                )
             connection.commit()
 
     @property

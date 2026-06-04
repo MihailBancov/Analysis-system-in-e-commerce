@@ -4,12 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Price Aggregator</title>
-    <link rel="stylesheet" href="/styles.css?v=20260326-1" />
+    <link rel="stylesheet" href="/styles.css?v=20260326-2" />
   </head>
   <body>
-    <header class="topbar">
-      <h1>Price Aggregator</h1>
-      <p>Live products from Darwin, Enter, and Bomba</p>
+    <header class="topbar header-flex">
+      <div class="header-titles">
+        <h1>Price Aggregator</h1>
+        <p>Live products from Darwin, Enter, and Bomba</p>
+      </div>
+      <div id="auth-panel" class="auth-panel">
+        <div id="guest-info">
+          <a href="/login.html" class="btn btn-outline">Login</a>
+          <a href="/register.html" class="btn btn-primary">Register</a>
+        </div>
+        <div id="user-info" style="display: none;">
+          <a href="/admin.html" class="btn btn-primary btn-sm admin-link" style="display: none;">Админ-панель</a>
+          <a href="/account.html" class="btn btn-outline btn-sm">Личный кабинет</a>
+          <span class="user-badge" id="user-email"></span>
+          <button type="button" id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+        </div>
+      </div>
     </header>
 
     <main class="layout">
@@ -120,6 +134,6 @@
       </section>
     </main>
 
-    <script src="/app.js?v=20260326-1"></script>
+    <script src="/app.js?v=20260512-1"></script>
   </body>
 </html>

@@ -19,6 +19,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
       APP_NAME: price-api
       APP_ENV: production
@@ -52,7 +54,7 @@ services:
       PARSER_BOMBA_USE_PLAYWRIGHT: "false"
       PARSER_RUN_FOREVER: "true"
       PARSER_LOOP_SLEEP_SECONDS: "30"
-      PARSER_ENABLE_CROSS_SOURCE_MERGE: "false"
+      PARSER_ENABLE_CROSS_SOURCE_MERGE: "true"
       PARSER_DARWIN_ONLY_IN_STOCK: "false"
       PARSER_ENTER_CATEGORY_URLS: "https://enter.online/ru/telefony/smartfony,https://enter.online/ru/noutbuki,https://enter.online/ru/planshety,https://enter.online/ru/tv-audio-foto"
       PARSER_BOMBA_CATEGORY_URLS: "https://bomba.md/ru/"

@@ -19,7 +19,90 @@ const assistantSendBtn = document.getElementById("assistant-send-btn");
 const assistantStatusEl = document.getElementById("assistant-status");
 const assistantAnswerEl = document.getElementById("assistant-answer");
 const assistantProductsEl = document.getElementById("assistant-products");
+const authPanel = document.getElementById("auth-panel");
+const guestInfo = document.getElementById("guest-info");
+const userInfo = document.getElementById("user-info");
+const userEmailDisplay = document.getElementById("user-email");
+const logoutBtn = document.getElementById("logout-btn");
 
+let authToken = localStorage.getItem("auth_token") || null;
+let currentUser = localStorage.getItem("auth_email") || null;
+
+function updateAuthUI() {
+  if (!authPanel) return;
+
+  const adminLinks = document.querySelectorAll(".admin-link");
+  if (adminLinks.length > 0) {
+    adminLinks.forEach(link => link.style.display = "none");
+  }
+
+  if (authToken) {
+    if (guestInfo) guestInfo.style.display = "none";
+    if (userInfo) userInfo.style.display = "flex";
+    if (userEmailDisplay) userEmailDisplay.textContent = currentUser;
+
+    try {
+      const payload = JSON.parse(atob(authToken.split('.')[1]));
+      if (payload.role === "admin" && adminLinks.length > 0) {
+        adminLinks.forEach(link => link.style.display = "inline-block");        
+      }
+    } catch (e) {
+      console.error("Error decoding token", e);
+    }
+  } else {
+    if (guestInfo) guestInfo.style.display = "block";
+    if (userInfo) userInfo.style.display = "none";
+    if (userEmailDisplay) userEmailDisplay.textContent = "";
+  }
+}
+
+function handleLogout(e) {
+  if (e) e.preventDefault();
+  authToken = null;
+  currentUser = null;
+  localStorage.removeItem("auth_token");
+  localStorage.removeItem("auth_email");
+  if (window.location.pathname.includes("account.html") || window.location.pathname.includes("admin.html")) {
+    window.location.href = "/";
+  } else {
+    updateAuthUI();
+  }
+}
+
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", handleLogout);
+}
+updateAuthUI();
+
+// Make sure handle login logic etc sets authToken dynamically if it wasn't.    
+window.addToFavorites = async function(listingId) {
+  const targetPriceStr = prompt("Снижение до какой цены отслеживать? (Введите число):");
+  if (!targetPriceStr) return;
+  const targetPrice = parseFloat(targetPriceStr);
+  
+  if (isNaN(targetPrice)) {
+    alert("Целевая цена должна быть корректным числом.");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/favorites", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${localStorage.getItem('auth_token')}`        
+      },
+      body: JSON.stringify({ listing_id: listingId, target_price: targetPrice }),
+    });
+    if (!res.ok) {
+      const errorData = await res.json();
+      throw new Error(errorData.detail || "Не удалось добавить товар в избранное");
+    }
+    alert("Товар добавлен в избранное! Уведомление появится в Личном кабинете, когда цена упадет до указанного уровня.");
+  } catch (err) {
+    alert("Ошибка: " + err.message);
+  }
+};
 function getMarketplaceLinks(item) {
   const map = item?.sourceMetadata?.marketplaceUrls || {};
   const links = [];
@@ -39,23 +122,18 @@ function renderProducts(items) {
 
   productsEl.innerHTML = items
     .map((item) => {
-      const links = getMarketplaceLinks(item)
-        .map((link) => `<a href="${link.url}" target="_blank" rel="noreferrer">${link.source}</a>`)
-        .join("");
-
       const imageUrl = typeof item.imageUrl === "string" ? item.imageUrl : "";
       const imageHtml = imageUrl
         ? `<img class="product-image" src="${imageUrl}" alt="${item.title || "Product"}" loading="lazy" referrerpolicy="no-referrer" />`
         : '<div class="product-image placeholder">No image</div>';
 
       return `
-        <article class="card">
+        <article class="card" style="cursor: pointer;" onclick="window.location.href='/product.html?id=${item.listingId}'">
           ${imageHtml}
           <h3>${item.title || "Untitled"}</h3>
           <p class="meta">${item.brand || "Unknown brand"} • ${item.category || "No category"}</p>
           <p class="meta">Source: ${item.source || "unknown"}</p>
-          <p class="price">${item.price ?? "-"} ${item.currency || ""}</p>
-          <div class="links">${links || ""}</div>
+          <p class="price">${item.price ?? "-"} ${item.currency || ""}</p> 
         </article>
       `;
     })
@@ -124,11 +202,13 @@ async function askAssistant() {
   assistantProductsEl.innerHTML = "";
 
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (authToken) {
+      headers["Authorization"] = `Bearer ${authToken}`;
+    }
     const res = await fetch("/api/assistant/recommend", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify({
         message,
         limit: 6,

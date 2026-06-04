@@ -102,6 +102,7 @@ def _page_number_from_url(url: str) -> int:
 def _normalize_product(
     *,
     name: object,
+    brand: object,
     price: object,
     currency: object,
     url: object,
@@ -129,6 +130,7 @@ def _normalize_product(
     return {
         "listingId": listing_id,
         "name": name_text,
+        "brand": str(brand).strip() if brand is not None and str(brand).strip() else None,
         "source": "darwin",
         "price": price_value,
         "currency": str(currency or "MDL"),
@@ -209,6 +211,7 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
                 continue
             normalized = _normalize_product(
                 name=item.get("item_name"),
+                brand=item.get("item_brand"),
                 price=item.get("price"),
                 currency=ecommerce.get("currency") if isinstance(ecommerce, dict) else "MDL",
                 url=(href_match.group("href") if href_match else base_url),
@@ -232,10 +235,14 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
         currency_match = re.search(r'"priceCurrency"\s*:\s*"(?P<currency>[A-Z]{3})"', fragment)
         availability_match = re.search(r'"availability"\s*:\s*"(?P<availability>[^"\\]+)"', fragment)
         product_id_match = re.search(r'"(?:sku|productID|productId)"\s*:\s*"(?P<id>[^"\\]+)"', fragment)
+        brand_match = re.search(r'"brand"\s*:\s*"(?P<brand>[^"\\]+)"', fragment)
+        if brand_match is None:
+            brand_match = re.search(r'"brand"\s*:\s*\{[^{}]{0,120}"name"\s*:\s*"(?P<brand>[^"\\]+)"', fragment)
         image_match = re.search(r'"(?:image|imageUrl|thumbnailUrl)"\s*:\s*"(?P<image>[^"\\]+)"', fragment)
 
         normalized = _normalize_product(
             name=html_lib.unescape(match.group("name")),
+            brand=(brand_match.group("brand") if brand_match else None),
             price=match.group("price"),
             currency=(currency_match.group("currency") if currency_match else "MDL"),
             url=(url_match.group("url") if url_match else base_url),
@@ -267,6 +274,7 @@ def parse_darwin_html_fallback(html: str, base_url: str, category: str | None = 
         image_url = _extract_image_url_from_context(html[context_start:context_end], base_url)
         normalized = _normalize_product(
             name=html_lib.unescape(match.group("title")),
+            brand=None,
             price=price_match.group("price"),
             currency=(currency_match.group(1).upper() if currency_match else "MDL"),
             url=href,
